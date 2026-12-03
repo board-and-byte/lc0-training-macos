@@ -1,0 +1,5 @@
+Chessnut by Alexis Luengas
+Copyright 2015 Alexis Luengas. Apache License 2.0, included in LICENSE.txt.
+
+The figures were rendered as transparent PNGs from the original SVG artwork.
+https://github.com/LexLuengas/chessnut-pieces/tree/2b8eaf14a31edad7e9deb53b1473e1d4857868a9

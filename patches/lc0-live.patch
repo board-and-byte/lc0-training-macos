@@ -1,0 +1,258 @@
+diff --git a/src/selfplay/game.cc b/src/selfplay/game.cc
+index 08ba168..5df2884 100644
+--- a/src/selfplay/game.cc
++++ b/src/selfplay/game.cc
+@@ -129,7 +129,9 @@ SelfPlayGame::SelfPlayGame(PlayerOptions white, PlayerOptions black,
+ }
+ 
+ void SelfPlayGame::Play(int white_threads, int black_threads, bool training,
+-                        SyzygyTablebase* syzygy_tb, bool enable_resign) {
++                        SyzygyTablebase* syzygy_tb, bool enable_resign,
++                        const SelfPlayPositionObserver& observer) {
++  if (observer) observer(std::nullopt, tree_[0]->GetPositionHistory().Last());
+   bool blacks_move = tree_[0]->IsBlackToMove();
+ 
+   // Take syzygy tablebases from player1 options.
+@@ -299,9 +301,11 @@ void SelfPlayGame::Play(int white_threads, int black_threads, bool training,
+     search_.reset();
+ 
+     // Add best move to the tree.
++    const Move played = move;
+     if (tree_[0]->IsBlackToMove()) move.Flip();
+     tree_[0]->MakeMove(move);
+     if (tree_[0] != tree_[1]) tree_[1]->MakeMove(move);
++    if (observer) observer(played, tree_[0]->GetPositionHistory().Last());
+     blacks_move = !blacks_move;
+   }
+ }
+diff --git a/src/selfplay/game.h b/src/selfplay/game.h
+index ff4d025..4c3c955 100644
+--- a/src/selfplay/game.h
++++ b/src/selfplay/game.h
+@@ -27,6 +27,9 @@
+ 
+ #pragma once
+ 
++#include <functional>
++#include <optional>
++
+ #include "chess/pgn.h"
+ #include "chess/position.h"
+ #include "chess/uciloop.h"
+@@ -38,6 +41,10 @@
+ 
+ namespace lczero {
+ 
++// A missing move denotes the position at which engine play begins.
++using SelfPlayPositionObserver =
++    std::function<void(std::optional<Move>, const Position&)>;
++
+ struct SelfPlayLimits {
+   std::int64_t visits = -1;
+   std::int64_t playouts = -1;
+@@ -77,7 +84,8 @@ class SelfPlayGame {
+ 
+   // Starts the game and blocks until the game is finished.
+   void Play(int white_threads, int black_threads, bool training,
+-            SyzygyTablebase* syzygy_tb, bool enable_resign = true);
++            SyzygyTablebase* syzygy_tb, bool enable_resign = true,
++            const SelfPlayPositionObserver& observer = {});
+   // Aborts the game currently played, doesn't matter if it's synchronous or
+   // not.
+   void Abort();
+diff --git a/src/selfplay/multigame.cc b/src/selfplay/multigame.cc
+index 75a8070..102fe1b 100644
+--- a/src/selfplay/multigame.cc
++++ b/src/selfplay/multigame.cc
+@@ -127,7 +127,13 @@ void MultiSelfPlayGames::Abort() {
+   abort_ = true;
+ }
+ 
+-void MultiSelfPlayGames::Play() {
++void MultiSelfPlayGames::Play(
++    const std::vector<SelfPlayPositionObserver>& observers) {
++  for (size_t i = 0; i < observers.size(); ++i) {
++    if (observers[i]) {
++      observers[i](std::nullopt, trees_[i]->GetPositionHistory().Last());
++    }
++  }
+   while (true) {
+     {
+       std::lock_guard<std::mutex> lock(mutex_);
+@@ -197,6 +203,12 @@ void MultiSelfPlayGames::Play() {
+       }
+       if (((tree->GetPlyCount() % 2) == 1) != blacks_move) continue;
+       eval_->MakeBestMove(tree.get());
++      if (i < observers.size() && observers[i]) {
++        const auto* head = tree->GetCurrentHead();
++        const Move played = head->GetParent()->GetEdgeToNode(head)->GetMove(
++            !tree->IsBlackToMove());
++        observers[i](played, tree->GetPositionHistory().Last());
++      }
+     }
+   }
+ }
+diff --git a/src/selfplay/multigame.h b/src/selfplay/multigame.h
+index ace4b2d..ef1fab4 100644
+--- a/src/selfplay/multigame.h
++++ b/src/selfplay/multigame.h
+@@ -53,7 +53,7 @@ class MultiSelfPlayGames {
+                      SyzygyTablebase* syzygy_tb, bool use_value);
+ 
+   // Starts the games and blocks until all games are finished.
+-  void Play();
++  void Play(const std::vector<SelfPlayPositionObserver>& observers = {});
+   // Aborts the game currently played, doesn't matter if it's synchronous or
+   // not.
+   void Abort();
+diff --git a/src/selfplay/tournament.cc b/src/selfplay/tournament.cc
+index 73871b7..d5440e5 100644
+--- a/src/selfplay/tournament.cc
++++ b/src/selfplay/tournament.cc
+@@ -27,7 +27,10 @@
+ 
+ #include "selfplay/tournament.h"
+ 
++#include <chrono>
++#include <cstdlib>
+ #include <fstream>
++#include <string_view>
+ 
+ #include "chess/pgn.h"
+ #include "neural/memcache.h"
+@@ -41,6 +44,74 @@
+ 
+ namespace lczero {
+ namespace {
++
++bool LivePositionsEnabled() {
++  static const bool enabled = [] {
++    const char* env = std::getenv("LC0_DESKTOP_LIVE");
++    return env && std::string_view(env) == "1";
++  }();
++  return enabled;
++}
++
++std::string LiveGameKey(int game_number) {
++  static const std::string generation = std::to_string(
++      std::chrono::steady_clock::now().time_since_epoch().count());
++  return generation + ":" + std::to_string(game_number);
++}
++
++SelfPlayPositionObserver LiveObserver(StringUciResponder* responder,
++                                      int game_number,
++                                      const std::string& start_fen) {
++  if (!LivePositionsEnabled()) return {};
++  return [responder, key = LiveGameKey(game_number),
++          origin = Position::FromFen(start_fen)](
++             std::optional<Move> move, const Position& position) {
++    // FromFen stores the starting fullmove number in the ply counter.
++    const int elapsed = position.GetGamePly() - origin.GetGamePly();
++    const int fullmove = std::max(1, origin.GetGamePly()) +
++                         (elapsed + (origin.IsBlackToMove() ? 1 : 0)) / 2;
++    const auto fen = BoardToFen(position.GetBoard()) + " " +
++                     std::to_string(position.GetRule50Ply()) + " " +
++                     std::to_string(fullmove);
++    if (move) {
++      responder->SendRawResponses(
++          {"lc0live\tmove\t" + key + "\t" + move->ToString(false) + "\t" + fen});
++    } else {
++      responder->SendRawResponses({"lc0live\tstart\t" + key + "\t" + fen});
++    }
++  };
++}
++
++void LiveGameEnded(StringUciResponder* responder, int game_number,
++                   GameResult result) {
++  if (!LivePositionsEnabled()) return;
++  const char* token = "interrupted";
++  switch (result) {
++    case GameResult::WHITE_WON: token = "whitewon"; break;
++    case GameResult::BLACK_WON: token = "blackwon"; break;
++    case GameResult::DRAW: token = "draw"; break;
++    case GameResult::UNDECIDED: break;
++  }
++  responder->SendRawResponses(
++      {"lc0live\tend\t" + LiveGameKey(game_number) + "\t" + token});
++}
++
++void PlayObservedBatch(MultiSelfPlayGames& games, StringUciResponder* responder,
++                       int first_game, const std::vector<Opening>& openings) {
++  std::vector<SelfPlayPositionObserver> observers;
++  if (LivePositionsEnabled()) {
++    observers.reserve(openings.size());
++    for (size_t i = 0; i < openings.size(); ++i) {
++      observers.push_back(
++          LiveObserver(responder, first_game + 2 * i, openings[i].start_fen));
++    }
++  }
++  games.Play(observers);
++  for (size_t i = 0; i < observers.size(); ++i) {
++    LiveGameEnded(responder, first_game + 2 * i, games.GetGameResult(i));
++  }
++}
++
+ const OptionId kShareTreesId{"share-trees", "ShareTrees",
+                              "When on, game tree is shared for two players; "
+                              "when off, each side has a separate tree."};
+@@ -158,7 +229,7 @@ void SelfPlayTournament::PopulateOptions(OptionsParser* options) {
+ }
+ 
+ SelfPlayTournament::SelfPlayTournament(const OptionsDict& options,
+-                                       UciResponder* uci_responder,
++                                       StringUciResponder* uci_responder,
+                                        GameInfo::Callback game_info,
+                                        TournamentInfo::Callback tournament_info)
+     : player_options_{{options.GetSubdict("player1").GetSubdict("white"),
+@@ -391,7 +462,9 @@ void SelfPlayTournament::PlayOneGame(int game_number) {
+   auto player1_threads = player_options_[0][color_idx[0]].Get<int>(kThreadsId);
+   auto player2_threads = player_options_[1][color_idx[1]].Get<int>(kThreadsId);
+   game.Play(player1_threads, player2_threads, kTraining, syzygy_tb,
+-            enable_resign);
++            enable_resign,
++            LiveObserver(uci_responder_, game_number, opening.start_fen));
++  LiveGameEnded(uci_responder_, game_number, game.GetGameResult());
+ 
+   // If game was aborted, it's still undecided.
+   if (game.GetGameResult() != GameResult::UNDECIDED) {
+@@ -464,7 +537,7 @@ void SelfPlayTournament::PlayMultiGames(int game_id, size_t game_count) {
+   auto& game1 = **game1_iter;
+ 
+   // PLAY GAMEs!
+-  if (!aborted) game1.Play();
++  if (!aborted) PlayObservedBatch(game1, uci_responder_, game_id, openings);
+ 
+   options[0].backend = backends_[0][1].get();
+   options[1].backend = backends_[1][0].get();
+@@ -479,7 +552,7 @@ void SelfPlayTournament::PlayMultiGames(int game_id, size_t game_count) {
+   }
+   auto& game2 = **game2_iter;
+   // PLAY reverse GAMEs!
+-  if (!aborted) game2.Play();
++  if (!aborted) PlayObservedBatch(game2, uci_responder_, game_id + 1, openings);
+ 
+   for (size_t i = 0; i < openings.size(); i++) {
+     auto game1_res = game1.GetGameResult(i);
+diff --git a/src/selfplay/tournament.h b/src/selfplay/tournament.h
+index f9e2dd9..27bdf90 100644
+--- a/src/selfplay/tournament.h
++++ b/src/selfplay/tournament.h
+@@ -43,7 +43,8 @@ namespace lczero {
+ // Runs many selfplay games, possibly in parallel.
+ class SelfPlayTournament {
+  public:
+-  SelfPlayTournament(const OptionsDict& options, UciResponder* uci_responder,
++  SelfPlayTournament(const OptionsDict& options,
++                     StringUciResponder* uci_responder,
+                      GameInfo::Callback game_info,
+                      TournamentInfo::Callback tournament_info);
+ 
+@@ -99,7 +100,7 @@ class SelfPlayTournament {
+   const OptionsDict player_options_[2][2];
+   SelfPlayLimits search_limits_[2][2];
+ 
+-  UciResponder* uci_responder_;
++  StringUciResponder* uci_responder_;
+   GameInfo::Callback game_callback_;
+   TournamentInfo::Callback tournament_callback_;
+   const int kTotalGames;

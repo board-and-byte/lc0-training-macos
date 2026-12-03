@@ -1,0 +1,11 @@
+/build/
+/checks/
+/github-release/
+/release.*/
+/Resources/LC0-Logo.jpg
+/vendor/lc0/subprojects/.wraplock
+/vendor/lc0/subprojects/abseil-cpp-20240722.0/
+/vendor/lc0/subprojects/eigen-3.4.0/
+.DS_Store
+lc0-training-client-config.json
+dashboard-statistics.json
