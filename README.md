@@ -1,6 +1,8 @@
 # Lc0 Training for macOS
 
-A native macOS dashboard for contributing self-play games to the Leela Chess Zero project on Apple Silicon.
+<img src="Resources/BoardAndByte.png" alt="Board &amp; Byte chess knight" width="96" height="96" align="right">
+
+A native macOS dashboard from **Board & Byte** for contributing self-play games to the Leela Chess Zero project on Apple Silicon.
 
 ![Eight local Lc0 games playing side by side](docs/live-games.gif)
 
@@ -15,7 +17,7 @@ This is an unofficial companion to [Leela Chess Zero](https://lczero.org/).
 
 You need a Mac with Apple Silicon and macOS 14 or later. The app and bundled Metal engine target macOS 14. This release was tested on an M5 Max running macOS 27.2.1.
 
-1. Extract `lc0-training-2.2-macos-arm64.zip` and move **Lc0 Training.app** to **Applications**. This test build is signed locally. A browser download may be blocked by Gatekeeper until the release is signed with Developer ID and notarized. You can also build it on your Mac using the instructions below. [Apple's distribution guidance](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)
+1. Extract `lc0-training-2.2.1-macos-arm64.zip` and move **Lc0 Training.app** to **Applications**. This preview is signed locally. Gatekeeper may block a downloaded copy. You can also build the app on your Mac using the instructions below. [Apple's distribution guidance](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)
 2. Open the app. **Training Setup** appears automatically when the training client or login is missing. The gear button opens it any time training is stopped. Existing Lc0 Training installations load their saved client, login, and statistics.
 3. In **Overview**, leave **Parallel** at **1 game** for the first run and press **Start**. Select **Live Games** to watch and look for the first **Server Confirmed** game in **Overview**. Press **Stop** or quit the app to end the run.
 

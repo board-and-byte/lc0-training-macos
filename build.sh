@@ -42,13 +42,9 @@ mkdir -p "$bundle/Contents/MacOS" "$resources" "$helpers" "$build_dir/Modules"
     -o "$bundle/Contents/MacOS/Lc0Training"
 /bin/cp "$project_dir/Info.plist" "$bundle/Contents/Info.plist"
 /bin/cp "$project_dir/Resources/Lc0Training.icns" "$resources/Lc0Training.icns"
+/bin/cp "$project_dir/Resources/BoardAndByte.png" "$resources/BoardAndByte.png"
 /bin/cp "$project_dir/Resources/build-training-client.sh" "$resources/"
-if [ -f "$project_dir/Resources/LC0-Logo.jpg" ]; then
-    /bin/cp "$project_dir/Resources/LC0-Logo.jpg" "$resources/LC0-Logo.jpg"
-else
-    /bin/rm -f -- "$resources/LC0-Logo.jpg"
-fi
-/bin/rm -f -- "$resources/LeelaArtwork.png"
+/bin/rm -f -- "$resources/LC0-Logo.jpg" "$resources/LeelaArtwork.png"
 pieces="$project_dir/Resources/ChessPieces/Classic"
 # Remove generated piece resources before rebuilding an existing app bundle.
 /bin/rm -rf -- "$resources/ChessPieces"

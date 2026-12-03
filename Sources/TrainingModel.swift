@@ -16,10 +16,10 @@ final class TrainingModel: ObservableObject {
         var title: String {
             switch self {
             case .ready: return "Ready"
-            case .connecting: return "Connecting to Leela"
+            case .connecting: return "Connecting to the Lc0 server"
             case .preparing: return "Loading the network"
             case .running: return "Training running"
-            case .retrying: return "Reconnecting to Leela"
+            case .retrying: return "Reconnecting to the Lc0 server"
             case .stopping: return "Stopping training"
             case .stopped: return "Stopped"
             case .failed: return "Training paused"
@@ -261,7 +261,7 @@ final class TrainingModel: ObservableObject {
                 history.recordGame(at: Date())
                 saveHistory()
                 if phase != .stopping { phase = .running }
-                addLog("Game \(sessionGames) complete. Uploading to Leela.")
+                addLog("Game \(sessionGames) complete. Uploading to the Lc0 server.")
             case .uploadFinished:
                 addLog("Refreshing the confirmed games list.")
                 refresh()
@@ -271,7 +271,7 @@ final class TrainingModel: ObservableObject {
                 if phase != .stopping { phase = .retrying }
                 addLog("The training client will retry in 30 seconds.")
             case .wrongPassword, .loginPrompt:
-                exitProblem = "Leela rejected the login. Open Setup to update your training credentials."
+                exitProblem = "The Lc0 server rejected the login. Open Setup to update your training credentials."
                 stop()
             case .other:
                 let normalized = line.lowercased()
@@ -363,7 +363,7 @@ final class TrainingModel: ObservableObject {
                 }
             }
         } catch {
-            statisticsProblem = "Set up a Leela training login to see server statistics."
+            statisticsProblem = "Set up an Lc0 training login to see server statistics."
         }
     }
 

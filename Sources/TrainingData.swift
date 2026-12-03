@@ -6,12 +6,12 @@ enum TrainingError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .missingClient: return "Open Setup to add the official Leela training client."
+        case .missingClient: return "Open Setup to add the official Lc0 training client."
         case .missingEngine: return "The bundled Lc0 engine could not be found."
-        case .missingLogin: return "Open Setup to add your Leela training login."
+        case .missingLogin: return "Open Setup to add your Lc0 training login."
         case .existingSession: return "A training session is already running. Stop it before starting another."
         case .engineOverride: return "Move the extra lc0 binary out of the app's working folder before starting."
-        case .serverStatistics: return "Could not read Leela's game list."
+        case .serverStatistics: return "Could not read the Lc0 server's game list."
         }
     }
 }

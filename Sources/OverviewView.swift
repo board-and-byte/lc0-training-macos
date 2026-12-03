@@ -83,7 +83,7 @@ struct OverviewView: View {
             Calendar.current.isDate(timestamp, inSameDayAs: date)
                 ? "Last at \(timestamp.formatted(.dateTime.hour().minute().locale(dashboardLocale)))"
                 : "Last on \(timestamp.formatted(.dateTime.day().month(.abbreviated).locale(dashboardLocale)))"
-        } ?? "Leela training"
+        } ?? "Lc0 Training"
         return OverviewMetric(symbol: "checkmark.seal.fill", tint: mint, title: "Server Confirmed",
                               value: confirmed, detail: detail)
             .accessibilityIdentifier("confirmed-metric")
